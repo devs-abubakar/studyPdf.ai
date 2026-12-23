@@ -36,15 +36,16 @@ export function ChatItem({
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [renameLoading, setRenameLoading] = useState(false)
 
-  const [newTitle, setNewTitle] = useState(title)
+  const [newTitle, setNewTitle] = useState(title ?? "")
   const [renameError, setRenameError] = useState("")
+  const [deleteError, setDeleteError] = useState("")
 
   const setActiveChat = useChatStore((state) => state.setActiveChat)
   const removeChat = useChatStore((state) => state.removeChat)
   const updateChatTitle = useChatStore((state) => state.updateChatTitle)
 
   function openRenameDialog() {
-    setNewTitle(title)
+    setNewTitle(title ?? "")
     setRenameError("")
     setRenameDialogOpen(true)
   }
@@ -53,6 +54,7 @@ export function ChatItem({
     if (deleteLoading) return
 
     setDeleteLoading(true)
+    setDeleteError("")
 
     try {
       const res = await fetch(`/api/chat/${sessionId}`, {
@@ -60,7 +62,15 @@ export function ChatItem({
       })
 
       if (!res.ok) {
-        throw new Error("Failed to delete chat")
+        let message = "Failed to delete chat. Please try again."
+        try {
+          const data = await res.json()
+          if (data?.message) message = data.message
+        } catch {
+          // Use default message
+        }
+        setDeleteError(message)
+        return
       }
 
       if (active) {
@@ -69,8 +79,8 @@ export function ChatItem({
 
       removeChat(sessionId)
       setDeleteDialogOpen(false)
-    } catch (error) {
-      console.error("Failed to delete chat:", error)
+    } catch {
+      setDeleteError("Failed to delete chat. Please try again.")
     } finally {
       setDeleteLoading(false)
     }
@@ -88,7 +98,7 @@ export function ChatItem({
       return
     }
 
-    if (trimmedTitle === title.trim()) {
+    if (trimmedTitle === (title?.trim() ?? "")) {
       setRenameDialogOpen(false)
       return
     }
@@ -108,13 +118,20 @@ export function ChatItem({
       })
 
       if (!res.ok) {
-        throw new Error("Failed to rename chat")
+        let message = "Failed to rename chat. Please try again."
+        try {
+          const data = await res.json()
+          if (data?.message) message = data.message
+        } catch {
+          // Use default message
+        }
+        setRenameError(message)
+        return
       }
 
       updateChatTitle(sessionId, trimmedTitle)
       setRenameDialogOpen(false)
-    } catch (error) {
-      console.error("Failed to rename chat:", error)
+    } catch {
       setRenameError("Failed to rename chat. Please try again.")
     } finally {
       setRenameLoading(false)
@@ -298,6 +315,9 @@ export function ChatItem({
         onOpenChange={(open) => {
           if (!deleteLoading) {
             setDeleteDialogOpen(open)
+            if (!open) {
+              setDeleteError("")
+            }
           }
         }}
       >
@@ -310,11 +330,17 @@ export function ChatItem({
             <DialogDescription>
               This will permanently delete{" "}
               <span className="font-medium text-foreground break-words">
-                "{title}"
+                &ldquo;{title}&rdquo;
               </span>{" "}
               and all of its messages. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
+
+          {deleteError && (
+            <p className="text-sm text-destructive" role="alert">
+              {deleteError}
+            </p>
+          )}
 
           <DialogFooter className="flex md:gap-2 flex-row gap-0">
             <Button

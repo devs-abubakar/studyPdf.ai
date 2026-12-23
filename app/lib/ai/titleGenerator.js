@@ -1,41 +1,64 @@
 import { smallLLM } from "./small_model";
 import { generateText } from "ai";
 
-
-export async function TitleGenerator(userPrompt,onFinish){
-    
 const FALLBACK_TITLES = [
-  "New Session", "Untitled Chat", "Fresh Start", 
-  "Chat Session", "Quick Query", "Data Stream", 
-  "Logic Thread", "Memory Node"
+  "New Chat",
+  "Study Session",
+  "Quick Question",
+  "Untitled Chat",
+  "Topic Review",
+  "Learning Notes",
 ];
-    
-    const SYSTEM_PROMPT=`You are a title generation engine. Your ONLY task is to summarize the user's prompt into a concise title of exactly 2 to 3 words for the chat title.
 
+const SYSTEM_PROMPT = `You are a title generation engine. Summarize the user's prompt into a concise, meaningful chat title of 2 to 4 words.
 Rules:
-Title should be MEANINGFUL.
+- Use ONLY the user's message.
+- Maximum 4 words.
+- No quotes, periods, or markdown formatting.
+- No filler like "Title:" or "Here is".
+- Return only the title text.`;
 
-Use ONLY the user's message as context.
+function pickFallbackTitle() {
+  return FALLBACK_TITLES[Math.floor(Math.random() * FALLBACK_TITLES.length)];
+}
 
-Output MUST be 4 words max.
+function sanitizeTitle(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\r\n]+/g, " ")
+    .replace(/^["'`]+|["'`]+$/g, "")
+    .replace(/["'`]/g, "")
+    .replace(/^(?:title:\s*)/i, "")
+    .replace(/[.!?,;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60)
+    .trim();
+}
 
-Do not include quotes, periods, or formatting.
+export async function TitleGenerator(userPrompt, onFinish) {
+  if (typeof userPrompt !== "string" || userPrompt.trim().length === 0) {
+    return pickFallbackTitle();
+  }
 
-Do not include conversational filler like "Here is the title" or "Title:".
+  try {
+    const result = await generateText({
+      model: smallLLM("openai/gpt-oss-120b"),
+      prompt: userPrompt.slice(0, 500),
+      system: SYSTEM_PROMPT,
+      maxOutputTokens: 40,
+      maxRetries: 0,
+      providerOptions: {
+        groq: { reasoningEffort: "low" },
+      },
+      abortSignal: AbortSignal.timeout(4000),
+      onFinish,
+    });
 
-Return the title text only.`
-    try{
-        const title =await generateText({
-            model:smallLLM("llama-3.3-70b-versatile"),
-            prompt:userPrompt,
-            system:SYSTEM_PROMPT,
-            maxRetries:3,
-            onFinish:onFinish
-        })
-        console.log("New generated title is ===>", title.text)
-        return title.text
-    }catch(err){
-        console.error(err)
-        return FALLBACK_TITLES[Math.floor(Math.random() * FALLBACK_TITLES.length)]
-    }
+    const cleaned = sanitizeTitle(result.text);
+    return cleaned || pickFallbackTitle();
+  } catch (err) {
+    console.error("[TitleGenerator] Failed:", err?.message || err);
+    return pickFallbackTitle();
+  }
 }

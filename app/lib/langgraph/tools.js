@@ -7,48 +7,62 @@ import { PdfSchema } from "../pdf/pdf-schema";
 export function createDocumentSearchTool(supabase, sessionId) {
   return tool(
     async function* ({ query }) {
-        
-        if (!query || query.trim().length === 0) {
-          yield {
-            status: "Query is empty. No question to search for."
-          }
-        }
-        console.log(`[Tool] Searching documents for: "${query}"`);
-      yield {
-        status:"Searching for docs"
+      const trimmedQuery = typeof query === "string" ? query.trim() : "";
+      if (!trimmedQuery) {
+        return JSON.stringify({
+          found: false,
+          message: "Query is empty.",
+          chunks: [],
+        });
       }
-      const result = await getChatContext({ 
-        sessionId, 
-        query, 
-        supabase 
+
+      yield { status: "Searching uploaded documents" };
+
+      const result = await getChatContext({
+        sessionId,
+        query: trimmedQuery,
+        supabase,
+        hasFiles: true,
       });
-      
-      // Format response for LLM consumption
-      if (!result || result.length === 0) {
-        yield{
-          status:"No docs found"
-        }
+
+      if (!result?.ok) {
+        return JSON.stringify({
+          found: false,
+          message: result?.message || "Failed to search documents.",
+          chunks: [],
+        });
       }
-      
+
+      if (!Array.isArray(result.chunks) || result.chunks.length === 0) {
+        yield { status: "No matching sections found" };
+        return JSON.stringify({
+          found: false,
+          message: result.message || "No relevant content found in uploaded documents.",
+          chunks: [],
+        });
+      }
+
+      const compactChunks = result.chunks.map((chunk) => ({
+        content: chunk.content,
+        metadata: chunk.metadata || {},
+      }));
+
       return JSON.stringify({
         found: true,
-        message: `Found ${result.length} relevant chunk(s)`,
-        chunks: result
-      }, null, 2);
+        count: compactChunks.length,
+        chunks: compactChunks,
+      });
     },
     {
       name: "searchUserDocuments",
-      description: `Search through user's uploaded documents (PDFs, files) for relevant information.
-      
-      Use this tool when:
-      - User asks about content in their uploaded files
-      - User wants to find specific information in their documents
-      - User says "find", "search", "look up", "what is in my document"
-      
-      Do NOT use for:
-      - Greetings or casual conversation
-      - Questions about the assistant itself
-      - General knowledge questions`,
+      description: `Search through the user's uploaded PDF documents for relevant information.
+
+Use this tool whenever:
+- User asks about content in their uploaded PDF, notes, or file (including "summarize this", "explain this", "what does it say", "quiz me on this")
+- User wants to find specific facts, definitions, sections, or formulas in their documents
+
+Do NOT use for:
+- Simple greetings unrelated to any document`,
       schema: z.object({
         query: z.string().describe("The search query to look for in user's documents"),
       }),
@@ -56,31 +70,57 @@ export function createDocumentSearchTool(supabase, sessionId) {
   );
 }
 
-export const createPdfTool = tool(
-  async (input) =>{
-    console.log("Ai input for the pdf",input)
-    
-    const res = await fetch("api/pdf/generate",{
-      method:'POST',
-      headers:{
-        "Content-Type":"application/json"
-      },
-      body:JSON.stringify(input)
-    })
-    const metadata = await res.json()
-    console.log("response from generated route",metadata)
-    return JSON.stringify({
-      status: "success",
-      pdfData: input
-    });
-  },
-  {
-    name: "create_pdf",
-    description: "Strictly limit it's use because it is costly. Use this tool when you don't have any other option and the user asks to create downloadable PDFs only.",
-    schema: PdfSchema
-  }
-);
+export function createPdfTool(supabase, userId) {
+  return tool(
+    async (input) => {
+      try {
+        const { generatePdfBufferAndUpload } = await import("@/app/lib/pdf/generate-pdf");
+        const result = await generatePdfBufferAndUpload({
+          input,
+          supabase,
+          userId,
+        });
 
-export function createAgentTools(supabase, sessionId) {
-  return [createDocumentSearchTool(supabase, sessionId),searchTool,createPdfTool];
+        if (!result?.success || !result?.pdfData) {
+          return JSON.stringify({
+            status: "error",
+            message: result?.error || "Failed to generate PDF.",
+          });
+        }
+
+        return JSON.stringify({
+          status: "success",
+          pdfData: result.pdfData,
+        });
+      } catch (err) {
+        console.error("[Tool] create_pdf failed:", err?.message || err);
+        return JSON.stringify({
+          status: "error",
+          message: err?.message || "PDF generation failed.",
+        });
+      }
+    },
+    {
+      name: "create_pdf",
+      description:
+        "Generate a downloadable PDF study guide. Use ONLY when the user explicitly asks to create or download a PDF.",
+      schema: PdfSchema,
+    }
+  );
+}
+
+export function createAgentTools(supabase, sessionId, { hasFiles = true, userId = null } = {}) {
+  const tools = [];
+
+  if (hasFiles) {
+    tools.push(createDocumentSearchTool(supabase, sessionId));
+  }
+
+  tools.push(searchTool);
+
+  if (userId) {
+    tools.push(createPdfTool(supabase, userId));
+  }
+
+  return tools;
 }

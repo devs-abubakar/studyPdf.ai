@@ -30,6 +30,12 @@ export function SignupForm({
     setError("")
     setLoading(true)
 
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long")
+      setLoading(false)
+      return
+    }
+
     if (password !== confirmPassword) {
       setError("Passwords do not match")
       setLoading(false)
@@ -44,7 +50,7 @@ export function SignupForm({
     if (signUpError) {
       setError(signUpError.message)
     } else {
-      window.location.href = "/dashboard"
+      window.location.href = "/chat"
     }
     setLoading(false)
   }
@@ -108,6 +114,7 @@ export function SignupForm({
                       id="password"
                       type="password"
                       required
+                      minLength={8}
                       className="rounded-lg"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -122,6 +129,7 @@ export function SignupForm({
                       id="confirm-password"
                       type="password"
                       required
+                      minLength={8}
                       className="rounded-lg"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -161,7 +169,7 @@ export function SignupForm({
           <div className="relative hidden bg-muted md:block">
             <img
               src="/placehl.png"
-              alt="Image"
+              alt="StudyPDF AI workspace illustration"
               className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.2] dark:grayscale"
             />
           </div>

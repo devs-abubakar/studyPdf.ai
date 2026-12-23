@@ -1,36 +1,51 @@
 import { embeddings } from "./geminiEmbedding";
-import { createClient } from '@/app/lib/supabase/server'
+import { createClient } from "@/app/lib/supabase/server";
+
+const EMBEDDING_BATCH_SIZE = 50;
 
 export async function embedChunk(chunks, fileId, userId) {
-  const supabase = await createClient()
-  const texts = chunks.map(c => c.pageContent);
-  const vectors = await embeddings.embedDocuments(texts);
-  
-  try{
+  if (!Array.isArray(chunks) || chunks.length === 0) {
+    return { status: false, message: "No chunks to embed" };
+  }
+
+  try {
+    const supabase = await createClient();
+    const texts = chunks.map((c) => c.pageContent ?? "");
+    const vectors = [];
+
+    for (let i = 0; i < texts.length; i += EMBEDDING_BATCH_SIZE) {
+      const batch = texts.slice(i, i + EMBEDDING_BATCH_SIZE);
+      const batchVectors = await embeddings.embedDocuments(batch);
+      vectors.push(...batchVectors);
+    }
+
+    if (vectors.length !== chunks.length) {
+      return {
+        status: false,
+        message: `Embedding count mismatch: expected ${chunks.length}, got ${vectors.length}`,
+      };
+    }
+
     const rows = chunks.map((chunk, i) => ({
-      
       content: chunk.pageContent,
       metadata: {
-      chunkId: i,
-    },
-    embedding: vectors[i],
-    user_id: userId,
-    file_id:fileId,
-    
-  }));
-  try{
-    const {data,error}=await supabase.from("documents").insert(rows);
-    if(error){
-      console.error("Error while uploading : ",error)
+        ...(chunk.metadata || {}),
+        chunkId: i,
+      },
+      embedding: vectors[i],
+      user_id: userId,
+      file_id: fileId,
+    }));
+
+    const { error } = await supabase.from("documents").insert(rows);
+    if (error) {
+      console.error("[Embeddings] Supabase insert failed:", error.message);
+      return { status: false, message: error.message || "Database insert failed" };
     }
-    console.log("inserted Rows :",data)
-  }catch(e){
-    console.log("Error occured while uploading to supabase")
+
+    return { status: true, message: "success" };
+  } catch (e) {
+    console.error("[Embeddings] Failed to embed chunks:", e?.message || e);
+    return { status: false, message: e?.message || "Failed to embed chunks" };
   }
-}catch(e){
-  console.log("error occured : ",e)
-  return {status: false, message: e }
-}
-  console.log("it was success")
-  return {status: true, message: "success" };
 }
