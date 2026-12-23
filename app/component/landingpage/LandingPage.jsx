@@ -12,7 +12,6 @@ import {
   MessageSquare, 
   Zap, 
   FileText, 
-  ArrowRight, 
   CheckCircle2, 
   BookOpen,
   Menu,
@@ -51,14 +50,20 @@ const Navbar = () => {
               <Cat size={16} />
               Source
             </a>
-            <Link href="/signIn">
+            <Link href="/log-in">
               <button className="px-6 py-2.5 border-2 border-[#D552A3] rounded-full text-[#D552A3] font-bold text-sm hover:bg-[#D552A3] hover:text-white transition-all">
                 Sign In
               </button>
             </Link>
           </div>
 
-          <button className="md:hidden p-2" onClick={() => setIsOpen(!isOpen)}>
+          <button
+            type="button"
+            className="md:hidden p-2"
+            aria-label={isOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen(!isOpen)}
+          >
             {isOpen ? <X /> : <Menu />}
           </button>
         </div>
@@ -74,7 +79,7 @@ const Navbar = () => {
             <a href="#features" className="text-base font-semibold text-[#D552A3]" onClick={() => setIsOpen(false)}>Features</a>
             <a href="#how-it-works" className="text-base font-semibold text-[#D552A3]" onClick={() => setIsOpen(false)}>How it works</a>
             <a href="https://github.com/devs-abubakar/studyPdf.ai" target="_blank" rel="noopener noreferrer" className="text-base font-semibold text-[#D552A3]">GitHub</a>
-            <Link href="/signIn">
+            <Link href="/log-in">
               <button className="bg-gradient-to-r from-[#FF70BF] to-[#831C91] text-white px-6 py-3 rounded-xl font-semibold text-center w-full">
                 Sign In
               </button>
@@ -111,7 +116,7 @@ const Hero = () => {
             </div>
             
             <h1 className="text-5xl lg:text-[68px] font-black text-[#831C91] leading-[1.05] mb-6">
-              Don't just read. <br />
+              Don&apos;t just read. <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FF70BF] via-[#D552A3] to-[#831C91]">
                 Understand.
               </span>
@@ -124,7 +129,7 @@ const Hero = () => {
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4 mb-14">
-              <Link href="/signIn">
+              <Link href="/log-in">
                 <button className="bg-gradient-to-r from-[#FF70BF] via-[#D552A3] to-[#831C91] text-white px-9 py-4 rounded-2xl font-black text-base hover:scale-105 active:scale-95 transition-all shadow-[0_16px_40px_rgba(255,112,191,0.3)]">
                   Try it free →
                 </button>
@@ -176,7 +181,7 @@ const Hero = () => {
                 <div className="flex items-start gap-3">
                   <div className="w-7 h-7 rounded-full bg-[#831C91] shrink-0 flex items-center justify-center text-[9px] text-white font-bold">AI</div>
                   <div className="bg-[#FF70BF]/5 p-4 rounded-3xl rounded-tl-none text-xs text-[#831C91] leading-relaxed border border-[#FF70BF]/10">
-                    Based on page 14, the Schrödinger equation describes how quantum state evolves over time. Here's the key part relevant to your question...
+                    Based on page 14, the Schrödinger equation describes how quantum state evolves over time. Here&apos;s the key part relevant to your question...
                   </div>
                 </div>
                 <div className="flex items-start justify-end gap-3">
@@ -378,7 +383,7 @@ const CTA = () => {
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/signIn">
+              <Link href="/log-in">
                 <button className="bg-white text-[#831C91] px-10 py-4 rounded-full font-black text-base hover:scale-105 active:scale-95 transition-all shadow-lg">
                   Try it free →
                 </button>
