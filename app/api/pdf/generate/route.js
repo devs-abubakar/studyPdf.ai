@@ -1,52 +1,64 @@
 import { NextResponse } from "next/server"
-import { PdfSchema } from "@/app/lib/pdf/pdf-schema"
-import React from 'react'
-import { renderToBuffer } from "@react-pdf/renderer" // Ensure this is imported
-import { PdfTemplate } from "@/app/component/pdf/PdfTemplate"
-import { createServiceClient } from "@/app/lib/supabase/service"
+import { createClient } from "@/app/lib/supabase/server"
+import { generatePdfBufferAndUpload } from "@/app/lib/pdf/generate-pdf"
+import { checkRateLimit } from "@/app/lib/utils/rate-limit"
 
 export async function POST(req) {
-  const supabase = createServiceClient()
-  console.log("PDF generation route hit")
+  const supabase = await createClient()
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
+
+  if (authError || !user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
+
+  const rateLimit = checkRateLimit({
+    key: `pdf:${user.id}`,
+    limit: 5,
+    windowMs: 60_000,
+  })
+
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many PDF generation requests. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(Math.ceil(rateLimit.retryAfterMs / 1000)),
+        },
+      }
+    )
+  }
+
+  let jsonBody
+  try {
+    jsonBody = await req.json()
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 })
+  }
 
   try {
-    const jsonBody = await req.json()
-    const parsed = PdfSchema.safeParse(jsonBody)
-    
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Data structure not valid" }, { status: 400 })
-    }
-
-    const fileData = parsed.data;
-    const buffer = await renderToBuffer(
-      React.createElement(PdfTemplate, { data: fileData })
-    )
-    
-    const { data, error } = await supabase.storage
-      .from('studyPdfFiles')
-      .upload(`generated_${Date.now()}_${fileData.filename}`, buffer, {
-        contentType: 'application/pdf',
-        upsert: true
-      })
-
-    if (error) throw error;
-
-    const { data: { publicUrl } } = supabase.storage
-      .from('studyPdfFiles')
-      .getPublicUrl(data.path)
-    
-    console.log("saved to supabase")
-    return NextResponse.json({
-      success: true,
-      pdfData: {
-        filename: fileData.filename,
-        title: fileData.title || "Your Custom Study Guide",
-        downloadUrl: publicUrl
-      }
+    const result = await generatePdfBufferAndUpload({
+      input: jsonBody,
+      supabase,
+      userId: user.id,
     })
 
+    return NextResponse.json(result, { status: 200 })
   } catch (e) {
-    console.error("Internal PDF Compiler Route Crash:", e)
-    return NextResponse.json({ error: "Compilation Pipeline Failed" }, { status: 500 })
+    if (e?.name === "ZodError") {
+      return NextResponse.json(
+        { error: "Data structure not valid", issues: e.issues },
+        { status: 400 }
+      )
+    }
+
+    console.error("Internal PDF Compiler Route Crash:", e?.message || e)
+    return NextResponse.json(
+      { error: "Compilation pipeline failed" },
+      { status: 500 }
+    )
   }
 }
