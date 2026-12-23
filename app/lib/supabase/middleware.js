@@ -1,49 +1,49 @@
-import { createServerClient } from "@supabase/ssr";
-import { NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr"
+import { NextResponse } from "next/server"
 
-const protectedRoutes = ["/dashboard"]
+const protectedRoutes = ["/chat"]
 const authRoutes = ["/sign-up", "/log-in"]
 
-export async function updateSession(request){
-    const path = request.nextUrl.pathname
-    console.log("updateSession hit")
-    const isProtected = protectedRoutes.some((r)=>{
-        console.log("checking protected path : ",path)
-        return path.startsWith(r)
-    })
-    const isAuth = authRoutes.some((r)=>{
-        console.log("checking auth path : ",path)
-        return path.startsWith(r)
-    })
-    let response = NextResponse.next({request})
+export async function updateSession(request) {
+  const path = request.nextUrl.pathname
+  const isProtected = protectedRoutes.some((route) => path.startsWith(route))
+  const isAuth = authRoutes.some((route) => path.startsWith(route))
 
-    const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL,
-        process.env.NEXT_PUBLIC_SUPABASE_PRIVATE_KEY,
-        {
-            cookies :{
-                getAll(){ 
-                    return request.cookies.getAll() 
-                },
-                setAll(cookiesToSet){
-                    cookiesToSet.forEach((name,value,options)=>{
-                        response.cookies.set(name,value,options)
-                    })
-                    
-                }
-            }
-        }
-    )
-    const {data:{user}}=await supabase.auth.getUser()
+  let response = NextResponse.next({ request })
 
-    if (!user && isProtected){
-        console.log("user is not valid and trying to access protected routes")
-        return NextResponse.redirect(new URL("/log-in",request.url))
-    }
-    if (user && isAuth){
-        console.log("user and isAuth is valid")
-        return NextResponse.redirect(new URL("/chat",request.url))
-    }
+  // Prefer NEXT_PUBLIC_SUPABASE_ANON_KEY; keep NEXT_PUBLIC_SUPABASE_PRIVATE_KEY as a temporary fallback for existing .env setups.
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PRIVATE_KEY
 
-    return response
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => {
+          request.cookies.set(name, value)
+        })
+        response = NextResponse.next({ request })
+        cookiesToSet.forEach(({ name, value, options }) => {
+          response.cookies.set(name, value, options)
+        })
+      },
+    },
+  })
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user && isProtected) {
+    return NextResponse.redirect(new URL("/log-in", request.url))
+  }
+  if (user && isAuth) {
+    return NextResponse.redirect(new URL("/chat", request.url))
+  }
+
+  return response
 }

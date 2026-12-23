@@ -23,10 +23,12 @@ export function LoginForm({
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+  const [info, setInfo] = useState("")
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
+    setInfo("")
     setLoading(true)
 
     const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -37,13 +39,14 @@ export function LoginForm({
     if (signInError) {
       setError(signInError.message)
     } else {
-      window.location.href = "/dashboard"
+      window.location.href = "/chat"
     }
     setLoading(false)
   }
 
   const handleGoogleAuth = async () => {
     setError("")
+    setInfo("")
     setLoading(true)
 
     const { error } = await supabase.auth.signInWithOAuth({
@@ -68,12 +71,17 @@ export function LoginForm({
               <div className="flex flex-col items-center gap-2 text-center">
                 <h1 className="text-2xl font-bold">Welcome back</h1>
                 <p className="text-balance text-muted-foreground">
-                  Login to your Acme Inc account
+                  Login to your StudyPDF AI account
                 </p>
               </div>
               {error && (
                 <Field>
                   <FieldDescription className="text-red-500 text-center">{error}</FieldDescription>
+                </Field>
+              )}
+              {info && (
+                <Field>
+                  <FieldDescription className="text-muted-foreground text-center">{info}</FieldDescription>
                 </Field>
               )}
               <Field>
@@ -92,12 +100,17 @@ export function LoginForm({
               <Field>
                 <div className="flex items-center">
                   <FieldLabel htmlFor="password">Password</FieldLabel>
-                  <a
-                    href="#"
-                    className="ml-auto text-sm underline-offset-2 hover:underline"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInfo(
+                        "Password reset is not available yet. Please sign in with Google or contact support."
+                      )
+                    }
+                    className="ml-auto text-sm text-muted-foreground underline-offset-2 hover:underline"
                   >
                     Forgot your password?
-                  </a>
+                  </button>
                 </div>
                 <Input
                   id="password"
@@ -137,7 +150,7 @@ export function LoginForm({
           <div className="relative hidden bg-muted md:block">
             <img
               src="/placehl.png"
-              alt="Image"
+              alt="StudyPDF AI workspace illustration"
               className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.2] dark:grayscale"
             />
           </div>
